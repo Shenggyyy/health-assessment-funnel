@@ -186,7 +186,7 @@
 要求：
 1. prisma/seed.ts：按 §10 创建两个固定 UUID 的演示 session（已支付 / 未支付，均已提交），可重复执行不报错。
 2. 种子数据需要在线上库执行一次：在 README 中写明做法（在本地临时设置线上 DIRECT_URL 环境变量后运行 npm run db:seed），不要把线上连接串写进任何文件。
-3. README.md（中文），包括：项目简介与线上地址（见 docs/reports/P1.md）、技术栈、本地启动步骤、环境变量说明、一键测试与 CI 徽章、API 文档（每个接口的方法、路径、请求/响应示例、错误码）、cURL 演示脚本（创建 → 保存 → 提交 → 查结果 → 支付 → 再查结果）、两个演示 sessionId、测试覆盖说明（覆盖了什么、为什么、没覆盖什么及原因）、设计取舍（引用 DESIGN.md §5.3）、AI 复盘章节标题（内容由我自己写）。
+3. README.md（中文），包括：项目简介与线上地址（见 docs/reports/P1.md）、技术栈、本地启动步骤、环境变量说明、一键测试与 CI 徽章、API 文档（每个接口的方法、路径、请求/响应示例、错误码）、cURL 演示脚本（创建 → 保存 → 提交 → 查结果 → 支付 → 再查结果）、两个演示 sessionId、测试覆盖说明（覆盖了什么、为什么、没覆盖什么及原因）、设计取舍（引用 DESIGN.md §5.3）、AI 协作分工表（每个阶段由谁编写代码、谁验收，对应的 commit；P4 之前的 commit 里没有 Codex 的共同作者行，以这张表为准）、AI 复盘章节标题（内容由我自己写）。
 4. docs/schema.md：用 Mermaid erDiagram 画出 6 张表及关系。
 5. 额外提供 docs/postman_collection.json（可选，时间不够就只要 cURL）。
 
@@ -207,6 +207,6 @@
    - 如何体验（funnel 入口、`/pay` 的 cURL、已支付和未支付的演示 sessionId）；
    - 测试覆盖摘要和一键运行方式；
    - Schema 图（链接到 `docs/schema.md`）；
-   - AI 使用复盘（由我定稿，素材来自 `docs/AI_LOG.md`）。
+   - AI 使用复盘（由我定稿，素材来自 `docs/AI_LOG.md`），写明 Claude Code 与 Codex 的分工，并说明 P0–P3 的 commit 未带 Codex 共同作者行、从 P4 起才加上。
 3. 交付文档用什么格式（PDF / Word / 在线文档）由我决定。它不放进公开仓库；如果暂存在仓库目录里，先在 .gitignore 里补一条规则。
 4. 邮件由我自己发送。
