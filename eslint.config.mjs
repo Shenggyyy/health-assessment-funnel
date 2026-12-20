@@ -14,4 +14,19 @@ export default defineConfig([
     "coverage/**",
   ]),
   { rules: { "@typescript-eslint/no-explicit-any": "error" } },
+  {
+    files: ["src/server/domain/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["next", "@/server/db"],
+          patterns: [
+            { group: ["@prisma/*", "@/generated/*", "next/*", "@/server/repositories/*"] },
+            { regex: "^(?:\\.\\./)+(?:server/)?(?:db(?:\\.[jt]s)?$|repositories/|generated/)" },
+          ],
+        },
+      ],
+    },
+  },
 ]);

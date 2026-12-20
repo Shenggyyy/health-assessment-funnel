@@ -7,8 +7,8 @@
 1. 对 Claude Code 说「准备 Px」，它检查仓库状态，给出该阶段要交给 Codex 的提示词（以本文件为基础，必要时补充）。
 2. **每个阶段在 Codex 里新开一个对话**，把提示词粘贴进去。Codex 完成后把报告（含测试输出原文）写到 `docs/reports/Px.md`。
 3. 对 Claude Code 说「Px 做完了」。它亲自运行 lint、typecheck、test，并对照 DESIGN.md 验收。
-4. 发现不足：小问题和中等问题由 Claude Code 直接修正并重新跑测试；严重偏离设计或需要大面积重写时，先停下来问我。
-5. Claude Code 汇报（Codex 做了什么、它修正了什么）并给出 commit message。我说「确认提交」后，它 commit + push，并确认 GitHub Actions CI 通过。
+4. 发现不足：Claude Code 写成「返工 Px」提示词，我在同一个 Codex 对话里转发，Codex 返工后再验收一次。只有一两行、理由一目了然的小问题（拼写、配置项）由 Claude Code 直接改。严重偏离设计或需要大面积重写时，先停下来问我。
+5. Claude Code 汇报（Codex 做了什么、返工了什么、它直接改了什么）并给出 commit message。我说「确认提交」后，它 commit + push，并确认 GitHub Actions CI 通过。
 6. 它用几句话给我讲这个阶段的关键设计和面试可能的追问。
 
 时间安排（2 天）：
@@ -66,18 +66,56 @@
 交付前运行 npm run lint、npm run typecheck、npm test，并按 AGENTS.md 的要求把报告写进 docs/reports/P0.md。
 ```
 
-## P1 部署打通（约 30–60 分钟，不经过 Codex）
+## P1 部署打通（约 1 小时，交给 Codex）
 
-由 Claude Code 指导我完成，目标是第 1 天就有一个线上可访问的地址，`/api/health` 返回 `db: "ok"`。之后每次 push 都会自动更新线上版本。
+目标是第 1 天就有一个公网可访问的地址，`/api/health` 返回 `db: "ok"`，之后每次 push 都会自动更新线上版本。
 
-1. Supabase：新建项目（区域和 Vercel 函数区域选同一个，例如新加坡），记下数据库密码；拿到两个连接串：
-   - Transaction pooler（端口 6543）→ `DATABASE_URL`，按 Prisma 文档加上 `pgbouncer=true`
-   - Session pooler（端口 5432）→ `DIRECT_URL`（Supabase 的直连地址默认只支持 IPv6，Vercel 构建环境可能连不上，所以迁移用 session pooler）
-2. Vercel：导入 GitHub 仓库，填入 `DATABASE_URL`、`DIRECT_URL` 两个环境变量，函数区域设为与 Supabase 相同的区域，部署。
-3. 验证：打开 `https://<你的域名>/api/health`，看到 `db: "ok"`；在 Supabase 后台确认 6 张表已创建。
-4. Claude Code 把线上地址和遇到的问题记录到 `docs/reports/P1.md`。
+分工：
+- Codex 负责部署配置和命令行操作；
+- 我负责粘贴连接串（本地 `.env.*` 和平台后台）、登录、授权、修改可见性设置；
+- Claude Code 写提示词、验收（包括用 itdog.cn 实测大陆访问）、提交。
 
-连接串里有密码，只填在 Vercel 后台和本地 `.env`，绝不写进任何会提交的文件。
+连接串里有密码，只放在本地 `.env.*`（被 .gitignore 忽略）和平台后台，绝不写进任何会提交的文件。
+
+```
+请先阅读 AGENTS.md、docs/DESIGN.md §2 和 §10、docs/reports/P0.md（包括末尾的「审查与修正记录」），以及 docs/reports/P1.md 里已有的内容。本次只做阶段 P1：把应用部署上线，让公网地址的 /api/health 返回 200 和 {"status":"ok","db":"ok"}。不写业务代码。
+
+一、分工与安全规则（必须遵守）
+1. 连接串和密码由袁升本人粘贴进本地 .env.* 文件和平台后台。
+   - 不得读取或打印这些连接串；
+   - 不得把它们写进任何会提交的文件、命令参数或报告；
+   - 需要用时，让程序自己读取（例如 DOTENV_CONFIG_PATH=.env.supabase），并把命令输出里的 postgresql:// 连接串替换成占位符。
+2. 登录、OAuth 授权、账户设置、站点可见性设置由袁升本人点击。需要他操作时，停下来用编号列出具体步骤（哪个页面、点什么、变量名填什么），等他回复后再继续。
+3. 不执行 git commit 或 git push。需要改配置文件就直接改，在报告里列出，由审查者提交；改动推送后平台才能拉到。
+4. 平台 CLI 用 npx 临时运行，并写明具体版本（例如 npx netlify-cli@<版本>）。不要加进 package.json，报告里写明用的版本。
+
+二、任务
+1. 核对部署配置是否符合所用平台、Next.js 16、Prisma 7（prisma-client 生成器 + adapter-pg）的官方文档：
+   - 构建命令是 npm run deploy:build；
+   - Node 版本是 24；
+   - 发布目录正确；
+   - 环境变量在构建阶段和函数运行时都能读到。
+   特别确认：Prisma 7 生成的客户端（包括 wasm 等运行时文件）会被平台的函数打包带上。如果不确定，用平台 CLI 在本地跑一次构建来验证。
+2. 列出需要袁升在平台后台完成的操作，等他确认后再继续：
+   - 导入 GitHub 仓库，GitHub App 只授权本仓库；
+   - 设置 DATABASE_URL 和 DIRECT_URL，写清楚作用域：构建阶段和函数运行时都要能用，只给生产环境，避免预览部署去迁移生产库；
+   - 把站点设为公开。
+3. 触发生产部署：由 Git 推送或平台后台触发，不要从本机上传构建产物作为正式部署。读取构建日志直到成功；失败时根据日志排查、修改配置，并说明原因。
+4. 验证：
+   - curl 公网地址的 /api/health：检查状态码 200、响应体和 Cache-Control: no-store；连续请求 5 次并记录耗时，第一次请求（冷启动）单独列出；
+   - 不带任何登录状态访问首页和 /api/health，确认站点是公开的；
+   - 用平台 CLI 或 API 查出函数实际运行的区域，并说明当前套餐能不能修改区域；
+   - 在构建日志里找到 prisma migrate deploy 的输出，确认迁移状态。
+5. 把报告写进 docs/reports/P1.md：保留已有内容，在后面追加。除了 AGENTS.md 规定的五节，再加上：
+   - 线上地址；
+   - 部署平台和函数区域；
+   - 环境变量（只写变量名和作用域，不写值）；
+   - /api/health 的实测结果；
+   - 遇到的问题和解决办法；
+   - 袁升做了哪些手动操作。
+
+如果改了配置文件，交付前照常运行 npm run lint、npm run typecheck、npm test，并贴出结果。
+```
 
 ## P2 问题目录、校验与健康算法（约 2 小时）
 
