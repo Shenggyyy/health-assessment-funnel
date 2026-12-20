@@ -5,16 +5,17 @@
 我分别和 Claude Code、Codex 对话，在两者之间转发（Claude Code 的规则见仓库根目录 `CLAUDE.md`）：
 
 1. 对 Claude Code 说「准备 Px」，它检查仓库状态，给出该阶段要交给 Codex 的提示词（以本文件为基础，必要时补充）。
-2. 把提示词复制给 Codex。Codex 完成后把报告（含测试输出原文）写到 `docs/reports/Px.md`。
+2. **每个阶段在 Codex 里新开一个对话**，把提示词粘贴进去。Codex 完成后把报告（含测试输出原文）写到 `docs/reports/Px.md`。
 3. 对 Claude Code 说「Px 做完了」。它亲自运行 lint、typecheck、test，并对照 DESIGN.md 验收。
-4. 不通过：Claude Code 给出「返工 Px」指令，复制给 Codex，再回到第 3 步（最多 2 轮）。
-5. 通过：Claude Code 汇报并给出 commit message，我确认后它执行 `git commit`。
+4. 发现不足：小问题和中等问题由 Claude Code 直接修正并重新跑测试；严重偏离设计或需要大面积重写时，先停下来问我。
+5. Claude Code 汇报（Codex 做了什么、它修正了什么）并给出 commit message。我说「确认提交」后，它 commit + push，并确认 GitHub Actions CI 通过。
+6. 它用几句话给我讲这个阶段的关键设计和面试可能的追问。
 
 时间安排（2 天）：
-- 第 1 天：P-1 → P0 → P1 → P2 → P3
-- 第 2 天：P4 → P5 → P6
+- 第 1 天：P-1 环境 → P0 脚手架 + 数据库 → **P1 部署打通**（线上能访问 /api/health）→ P2 算法 → P3 分步保存
+- 第 2 天：P4 结果鉴权 + /pay → P5 前端 → P6 种子数据 + 文档
 
-账号准备（P6 才用到，可以晚点）：Supabase、Vercel，都用 GitHub 登录即可。
+**你的并行任务**：Codex 做 P0 的时候，你去注册 Supabase 和 Vercel（都用 GitHub 登录），P1 马上要用。
 
 ---
 
@@ -34,41 +35,49 @@
 
 ---
 
-## P0 项目脚手架 + CI（约 1 小时）
+## P0 项目脚手架 + 数据库 + CI（约 2–2.5 小时）
 
 ```
-请先完整阅读 AGENTS.md 和 docs/DESIGN.md（尤其 §2、§3、§9），以及题目原文 docs/fullstack-challenge.pdf。本次只做阶段 P0：项目脚手架。
+请先完整阅读 AGENTS.md 和 docs/DESIGN.md（尤其 §2、§3、§5、§9、§10），以及题目原文 docs/fullstack-challenge.pdf。本次只做阶段 P0：项目脚手架、数据库 Schema 与 CI。不要写任何业务 API。
 
-要求：
-1. 在当前仓库根目录初始化 Next.js（App Router、TypeScript strict、ESLint、src/ 目录），不要创建嵌套子目录。仓库里已有 AGENTS.md、docs/、README.md，必须保留；如果 create-next-app 因目录非空而拒绝，就先在临时目录生成，再把文件移到仓库根目录。
-2. 安装并配置：Prisma、@prisma/client、Zod、Vitest；加 Prettier。
-3. 按 DESIGN.md §3 建好目录骨架（可以先放空的 index 文件）。
+一、脚手架
+1. 在当前仓库根目录初始化 Next.js（App Router、TypeScript strict、ESLint、src/ 目录），不要创建嵌套子目录。仓库里已有 AGENTS.md、CLAUDE.md、docs/、README.md、.gitignore，必须保留；如果 create-next-app 因目录非空而拒绝，就先在临时目录生成，再把文件移到仓库根目录。
+2. 安装并配置：Prisma（使用当前最新稳定版，并严格按该版本的官方文档配置，不要套用旧版本写法）、Zod、Vitest、Prettier。
+3. 按 DESIGN.md §3 建好目录骨架。
 4. docker-compose.yml：Postgres 16，同时提供开发库和测试库（例如 health_dev、health_test）。
-5. .env.example：DATABASE_URL、DIRECT_URL，以及测试用的 TEST_DATABASE_URL，写清用途注释。
-6. package.json scripts：dev、build、start、lint、typecheck（tsc --noEmit）、test（Vitest 运行全部）、test:unit、test:integration、db:migrate、db:seed、db:reset。
-7. 实现 GET /api/health（暂时只返回 { status: "ok" }，P1 再加数据库检查），并写一个测试。
-8. .github/workflows/ci.yml：push 和 PR 时运行；使用 Postgres service container；步骤为安装依赖 → prisma generate → 迁移（P1 之后才有迁移，现在先让该步骤在没有迁移时也能通过）→ lint → typecheck → test。
-9. 仓库里已有 .gitignore，在它基础上补充即可，不要删除已有规则。
+5. .env.example：DATABASE_URL（应用运行时连接，线上为 Supabase 连接池地址）、DIRECT_URL（Prisma CLI 做迁移用的连接，线上为 Supabase 的 session pooler 地址）、TEST_DATABASE_URL，写清用途注释。本地开发时前两者可以指向同一个本地库。
+6. package.json scripts：dev、build、start、lint、typecheck（tsc --noEmit）、test（Vitest 运行全部）、test:unit、test:integration、db:migrate、db:deploy、db:seed、db:reset。
+7. 仓库里已有 .gitignore，在它基础上补充即可，不要删除已有规则。
 
-交付前运行 npm run lint、npm run typecheck、npm test，并按 AGENTS.md 的格式报告。
+二、数据库
+8. 按 §5.1 编写 prisma/schema.prisma：6 张表、3 个枚举、所有外键、唯一约束、索引；数据库列名 snake_case（@map/@@map），TS 侧 camelCase。
+9. 生成初始迁移，并在迁移 SQL 中手写 §5.2 的全部 CHECK 约束。
+10. src/server/db.ts：Prisma client 单例（避免 Next.js 开发热更新时重复创建连接）。运行时使用 DATABASE_URL，Prisma CLI（迁移）使用 DIRECT_URL；按所用 Prisma 版本的官方方式配置（例如新版本在 Prisma 配置文件里设置 CLI 连接，并通过 Postgres driver adapter 连接）。
+11. tests/helpers：测试数据库工具，提供「清空所有表」函数；Vitest 配置让集成测试使用 TEST_DATABASE_URL，并在测试前自动执行迁移。
+12. 集成测试验证数据库约束真实生效：(session_id, question_key) 重复插入失败、assessments.session_id 重复失败、payments.idempotency_key 重复失败、违反 CHECK（例如 age = 17）失败。
+
+三、健康检查与部署准备
+13. GET /api/health 返回 { status: "ok", db: "ok" | "error" }（执行一次 SELECT 1），并写测试。
+14. 让项目可以直接部署到 Vercel：build 脚本在 next build 之前执行 prisma generate 和 prisma migrate deploy（迁移使用 DIRECT_URL）。
+
+四、CI
+15. .github/workflows/ci.yml：push 和 PR 时运行；使用 Postgres service container；步骤为安装依赖 → prisma generate → prisma migrate deploy → lint → typecheck → test。
+
+交付前运行 npm run lint、npm run typecheck、npm test，并按 AGENTS.md 的要求把报告写进 docs/reports/P0.md。
 ```
 
-## P1 数据库 Schema 与迁移（约 1.5 小时）
+## P1 部署打通（约 30–60 分钟，不经过 Codex）
 
-```
-阅读 docs/DESIGN.md §5。本次只做阶段 P1：数据库。
+由 Claude Code 指导我完成，目标是第 1 天就有一个线上可访问的地址，`/api/health` 返回 `db: "ok"`。之后每次 push 都会自动更新线上版本。
 
-要求：
-1. 按 §5.1 编写 prisma/schema.prisma：6 张表、3 个枚举、所有外键、唯一约束、索引；数据库列名 snake_case（@map/@@map），TS 侧 camelCase。
-2. 生成初始迁移，并在迁移 SQL 中手写 §5.2 的全部 CHECK 约束。
-3. src/server/db.ts：Prisma client 单例（避免 Next.js 开发热更新时重复创建连接）。
-4. tests/helpers：测试数据库工具，提供「清空所有表」函数；Vitest 配置让集成测试使用 TEST_DATABASE_URL，并在测试前自动执行迁移。
-5. 写集成测试验证数据库约束真实生效：(session_id, question_key) 重复插入失败、assessments.session_id 重复失败、payments.idempotency_key 重复失败、违反 CHECK（例如 age = 17）失败。
-6. /api/health 增加数据库连通检查（db: "ok" / "error"）。
-7. 更新 CI，使其执行 prisma migrate deploy。
+1. Supabase：新建项目（区域和 Vercel 函数区域选同一个，例如新加坡），记下数据库密码；拿到两个连接串：
+   - Transaction pooler（端口 6543）→ `DATABASE_URL`，按 Prisma 文档加上 `pgbouncer=true`
+   - Session pooler（端口 5432）→ `DIRECT_URL`（Supabase 的直连地址默认只支持 IPv6，Vercel 构建环境可能连不上，所以迁移用 session pooler）
+2. Vercel：导入 GitHub 仓库，填入 `DATABASE_URL`、`DIRECT_URL` 两个环境变量，函数区域设为与 Supabase 相同的区域，部署。
+3. 验证：打开 `https://<你的域名>/api/health`，看到 `db: "ok"`；在 Supabase 后台确认 6 张表已创建。
+4. Claude Code 把线上地址和遇到的问题记录到 `docs/reports/P1.md`。
 
-不要写任何业务 API。交付前运行三条命令并报告。
-```
+连接串里有密码，只填在 Vercel 后台和本地 `.env`，绝不写进任何会提交的文件。
 
 ## P2 问题目录、校验与健康算法（约 2 小时）
 
@@ -131,17 +140,17 @@
 交付前运行三条命令并报告，并说明如何在本地手动走一遍流程。
 ```
 
-## P6 部署准备、种子数据与文档（约 2 小时）
+## P6 种子数据与文档（约 2 小时）
 
 ```
 阅读 docs/DESIGN.md §9.5、§10。本次只做阶段 P6。
 
 要求：
 1. prisma/seed.ts：按 §10 创建两个固定 UUID 的演示 session（已支付 / 未支付，均已提交），可重复执行不报错。
-2. Prisma 配置 DATABASE_URL + DIRECT_URL 以适配 Supabase 连接池；确认 Vercel 构建命令会执行 prisma generate 和 prisma migrate deploy。
-3. README.md（中文），包括：项目简介与线上地址（留占位）、技术栈、本地启动步骤、环境变量说明、一键测试与 CI 徽章、API 文档（每个接口的方法、路径、请求/响应示例、错误码）、cURL 演示脚本（创建 → 保存 → 提交 → 查结果 → 支付 → 再查结果）、两个演示 sessionId、测试覆盖说明（覆盖了什么、为什么、没覆盖什么及原因）、设计取舍（引用 DESIGN.md §5.3）、AI 复盘章节标题（内容由我自己写）。
+2. 种子数据需要在线上库执行一次：在 README 中写明做法（在本地临时设置线上 DIRECT_URL 环境变量后运行 npm run db:seed），不要把线上连接串写进任何文件。
+3. README.md（中文），包括：项目简介与线上地址（见 docs/reports/P1.md）、技术栈、本地启动步骤、环境变量说明、一键测试与 CI 徽章、API 文档（每个接口的方法、路径、请求/响应示例、错误码）、cURL 演示脚本（创建 → 保存 → 提交 → 查结果 → 支付 → 再查结果）、两个演示 sessionId、测试覆盖说明（覆盖了什么、为什么、没覆盖什么及原因）、设计取舍（引用 DESIGN.md §5.3）、AI 复盘章节标题（内容由我自己写）。
 4. docs/schema.md：用 Mermaid erDiagram 画出 6 张表及关系。
 5. 额外提供 docs/postman_collection.json（可选，时间不够就只要 cURL）。
 
-交付前运行三条命令并报告，并列出部署时我需要手动在 Supabase / Vercel 上做的步骤清单。
+交付前运行三条命令并报告。
 ```

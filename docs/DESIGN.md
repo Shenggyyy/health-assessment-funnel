@@ -61,7 +61,7 @@
 | 数据库 | 线上 Supabase Postgres；本地与 CI 用 Docker Postgres |
 | 测试 | Vitest（单元 + 集成 + API 级端到端）；Playwright 为可选的 UI 冒烟测试 |
 | CI | GitHub Actions（Postgres service container） |
-| 部署 | Vercel |
+| 部署 | Vercel（第 1 天即上线） |
 
 ## 3. 目录结构与分层
 
@@ -436,7 +436,9 @@ tests/
 
 ## 10. 部署与演示数据
 
-- Vercel 部署；Supabase Postgres。Prisma 使用两个连接串：`DATABASE_URL`（连接池，端口 6543，带 `pgbouncer=true`）和 `DIRECT_URL`（直连 5432，用于迁移）。
+- **第 1 天就部署**（P1），之后每次 push 自动更新线上版本，避免最后一天才处理部署问题。
+- Vercel 部署；Supabase Postgres；两者选择同一区域。Prisma 使用两个连接串：`DATABASE_URL`（运行时，Supabase transaction pooler，端口 6543，带 `pgbouncer=true`）和 `DIRECT_URL`（Prisma CLI 迁移用，Supabase session pooler，端口 5432；Supabase 直连地址默认仅 IPv6，Vercel 构建环境可能无法连接）。具体配置方式以所用 Prisma 版本的官方文档为准。
+- 构建时执行 `prisma generate` 与 `prisma migrate deploy`，再 `next build`。
 - `prisma/seed.ts` 创建两个演示 session（固定 UUID，写进 README）：
   - 已提交、**已支付**的 session；
   - 已提交、**未支付**的 session。
