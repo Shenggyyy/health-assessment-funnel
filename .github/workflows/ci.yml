@@ -39,3 +39,17 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Run browser and HTTP tests
+        id: playwright
+        run: npm run test:ui -- --reporter=list,html
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Upload Playwright failure report and screenshots
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-failure
+          path: |
+            playwright-report/
+            test-results/**/*.png

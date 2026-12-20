@@ -147,7 +147,8 @@ tests/
 - `id` uuid PK
 - `session_id` uuid UNIQUE FK → quiz_sessions
 - `algorithm_version` varchar(16)
-- 输入快照：`sex` enum、`age` smallint、`height_cm` numeric(4,1)、`weight_kg` numeric(4,1)、`target_weight_kg` numeric(4,1)、`activity_level` enum、`goal` enum
+- 输入快照：`sex` varchar(16)、`age` smallint、`height_cm` numeric(4,1)、`weight_kg` numeric(4,1)、`target_weight_kg` numeric(4,1)、`activity_level` varchar(16)、`goal` varchar(16)
+  - `sex`、`activity_level`、`goal` 用 varchar 加 CHECK 限定取值（见 §5.2），不用 Postgres 原生 enum：以后增删选项只需改约束，而原生 enum 不能删除取值。代价是 Prisma 侧类型为 string，写入快照前用 §4 的 Zod schema 收窄。
 - 输出：`bmi` numeric(4,1)、`bmi_category` varchar(16)、`bmr` int、`tdee` int、`daily_calories` int、`weekly_rate_kg` numeric(3,2)、`weeks_to_goal` int、`target_date` date、`projection` jsonb
 - `created_at`
 
@@ -173,7 +174,7 @@ tests/
 
 ### 5.2 数据库层约束（迁移里手写 SQL，Prisma 不直接支持 CHECK）
 
-- `assessments`：`age BETWEEN 18 AND 80`、`height_cm BETWEEN 120 AND 230`、`weight_kg` 与 `target_weight_kg BETWEEN 30 AND 300`、`daily_calories > 0`
+- `assessments`：`age BETWEEN 18 AND 80`、`height_cm BETWEEN 120 AND 230`、`weight_kg` 与 `target_weight_kg BETWEEN 30 AND 300`、`daily_calories > 0`；`sex IN ('female','male','other')`、`activity_level IN ('sedentary','light','moderate','active')`、`goal IN ('lose','maintain','gain')`
 - `quiz_sessions`：`current_step >= 0`、`max_client_seq >= 0`
 - `quiz_answers`：`client_seq >= 1`
 - `payments`：`amount_cents >= 0`

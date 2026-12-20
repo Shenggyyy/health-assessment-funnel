@@ -263,13 +263,14 @@ echo
 | 命令 | 覆盖内容和原因 |
 |---|---|
 | `npm run test:unit` | 数值边界、十进制取整、UTC 日期、已知算法值、目标方向、订阅边界、结果白名单及客户端响应校验。重点防止临界值误判和预览泄露 |
-| `npm run test:integration` | 使用 PostgreSQL 运行集成与 API 端到端测试。覆盖请求错误、进度恢复、同题乱序、不同题并发、保存与提交竞争、重复提交、支付重放和并发续期。用真实事务和约束验证锁与幂等性。另验证种子重跑、到期边界和固定 ID 冲突 |
-| `npm run test:ui` | 独立的 Chromium 手机视口冒烟测试。验证完整作答、刷新、响应丢失与重试、模拟支付、权限回退和重新测评，补充 API 测试无法验证的页面交互 |
+| `npm run test:integration` | 在 Vitest 进程中直接调用路由函数，使用真实 PostgreSQL 验证请求错误、进度恢复、同题乱序、不同题并发、保存与提交竞争、重复提交、支付重放和并发续期。另验证种子重跑、到期边界和固定 ID 冲突 |
+| `npm run test:ui`（浏览器） | Playwright 用 Chromium 手机视口验证完整作答、刷新、响应丢失与重试、模拟支付、权限回退和重新测评，覆盖页面交互 |
+| `npm run test:ui`（HTTP） | Playwright 通过真实 Next.js 服务分批保存八题、恢复进度、提交、查预览、调用 `POST /pay` 并查完整结果。检查预览原文无泄露、目标日期、跨路径支付幂等性、重写后的 JSON 错误及缓存头，以及 `GET /pay` 的方法限制 |
 | `npm run lint`、`npm run typecheck`、`npm run build` | 检查分层、类型与生产构建。类型检查先运行 `next typegen`，干净检出也能生成图片和路由声明 |
 
 浏览器测试首次运行前执行 `npx playwright install --only-shell chromium`，保留本机 34168 端口可用。与开发服务、数据库测试分开运行，避免共享构建目录或测试库冲突。
 
-[CI 工作流](.github/workflows/ci.yml) 在 push 和 pull request 时启动 PostgreSQL 16，依次安装锁定依赖、生成 Prisma Client、部署迁移、执行 lint、typecheck 和 `npm test`。浏览器测试和生产构建另行运行。
+[CI 工作流](.github/workflows/ci.yml) 在 push 和 pull request 时启动 PostgreSQL 16，依次安装锁定依赖、生成 Prisma Client、部署迁移、执行 lint、typecheck 和 `npm test`。随后安装 Chromium 无头浏览器及系统依赖，运行 `npm run test:ui` 中的浏览器和 HTTP 测试。两套测试顺序使用同一个 `health_test` 库。仅当 Playwright 步骤失败时上传 HTML 报告和可用的页面截图。生产构建单独运行。
 
 **尚未覆盖的场景**包括真实支付及签名、注册登录、限流、英制单位和多语言，这些功能超出演示范围。并发测试侧重验证写入顺序和一致性，未做生产规模压测。浏览器测试使用 Chromium，未覆盖 iOS Safari 真机、实际跨境网络波动和长时间后台挂起。
 
