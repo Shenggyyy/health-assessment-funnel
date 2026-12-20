@@ -1,0 +1,65 @@
+.locked {
+  display: block;
+  width: 100%;
+  height: 160px;
+  filter: blur(5px);
+  color: #087966;
+}
+
+.chart {
+  container-type: inline-size;
+  color: #087966;
+  font-variant-numeric: tabular-nums;
+  padding-top: 32px;
+}
+
+.plot {
+  margin: 0 22px 40px 46px;
+  height: clamp(130px, 36cqi, 190px);
+}
+
+.plot[role="slider"] {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+@supports selector(:has(*)) {
+  .plot:focus-visible {
+    outline: none;
+  }
+
+  .chart:has(.plot:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+    border-radius: 8px;
+  }
+}
+
+.plot svg {
+  overflow: visible;
+  user-select: none;
+}
+
+.plot text {
+  font-size: 12px;
+  fill: #556f68;
+}
+
+.reading {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reading time {
+  font-weight: 400;
+  color: #556f68;
+}
+
+.reading strong {
+  font-size: 16px;
+  margin-left: auto;
+}

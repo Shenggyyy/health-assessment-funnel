@@ -15,6 +15,23 @@ export default defineConfig([
   ]),
   { rules: { "@typescript-eslint/no-explicit-any": "error" } },
   {
+    files: ["src/app/(funnel)/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "^(?:@prisma/|prisma(?:/|$)|(?:@/|(?:\\.\\.?/)+(?:src/)?|src/)(?:server|generated|prisma)(?:/|$))",
+              message: "测评前端只能通过 src/shared 共享契约，通过 HTTP 访问后端。",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/server/domain/**"],
     rules: {
       "no-restricted-imports": [
