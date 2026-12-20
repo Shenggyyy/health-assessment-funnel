@@ -64,7 +64,7 @@
 | 数据库 | 线上 Supabase Postgres；本地与 CI 用 Docker Postgres |
 | 测试 | Vitest（单元 + 集成 + API 级端到端）；Playwright 为可选的 UI 冒烟测试 |
 | CI | GitHub Actions（Postgres service container） |
-| 部署 | Vercel（第 1 天即上线） |
+| 部署 | Netlify（第 1 天即上线；Vercel 注册卡在人工审核，见 §10） |
 
 ## 3. 目录结构与分层
 
@@ -180,7 +180,7 @@ tests/
 
 应用层校验是第一道防线，DB CHECK 是最后一道。
 
-### 5.3 关键设计取舍（面试时要能讲）
+### 5.3 关键设计取舍
 
 - **答案按题拆行 + jsonb 值**：新增问题不改表；并发修改不同题目不会互相覆盖（如果整份答案存成一个 jsonb，后写的请求会覆盖先写的）。代价是数据库层无法约束每题的类型，所以由应用层按问题目录校验，且计算所需的核心字段在提交时**快照成强类型列**存进 assessments。
 - **订阅挂在用户而不是 session 上**：会员身份属于人，不属于某一次测评。要如实说明的是：现在是匿名模式，`POST /api/sessions` 每次都新建一个 user，所以重新开始的测评暂时继承不到会员。这个结构是为以后接入登录（同一个 user 下有多个 session）预留的，README 里写明这一点。
@@ -478,7 +478,11 @@ tests/
 ## 10. 部署与演示数据
 
 - **第 1 天就部署**（P1），之后每次 push 自动更新线上版本，避免最后一天才处理部署问题。
-- Vercel 部署；Supabase Postgres；两者选择同一区域。Prisma 使用两个连接串：`DATABASE_URL`（运行时，Supabase transaction pooler，端口 6543，带 `pgbouncer=true`）和 `DIRECT_URL`（Prisma CLI 迁移用，Supabase session pooler，端口 5432；Supabase 直连地址默认仅 IPv6，Vercel 构建环境可能无法连接）。具体配置方式以所用 Prisma 版本的官方文档为准。
+- **Netlify 部署**（免费版）；Supabase Postgres。原计划用 Vercel，但注册卡在人工审核，改用 Netlify。仓库同时保留 `vercel.json`，两个平台都执行同一个构建脚本 `npm run deploy:build`，以后可以切换。
+- **函数和数据库放在同一区域：美东俄亥俄（AWS us-east-2）。** Netlify 免费版的函数区域固定在俄亥俄，只有 Pro 及以上套餐才能改，所以数据库跟着函数走。Vercel 免费版的默认区域 iad1（华盛顿）离俄亥俄也很近，以后切换平台不用换库。
+  - 曾经用过新加坡的数据库：函数到数据库每次往返约 0.2 秒，P3 一次保存要依次执行十几条 SQL，会接近事务超时，所以在还没有真实数据时换成了俄亥俄。
+  - 大陆访问实测（itdog.cn）：大陆用户大多被解析到 Netlify 的新加坡边缘节点，能访问但比较慢。要明显改善只能把服务放到香港（`BUILD_STANDALONE=1` 已为此保留 standalone 构建），不在两天范围内，写进 README 的已知局限。
+- Prisma 使用两个连接串：`DATABASE_URL`（运行时，Supabase transaction pooler，端口 6543，带 `pgbouncer=true`）和 `DIRECT_URL`（Prisma CLI 迁移用，Supabase session pooler，端口 5432；Supabase 直连地址默认仅 IPv6，部署平台的构建环境可能无法连接）。连接串只存在本地 `.env.*` 和 Netlify 后台的 Production 环境变量里。
 - 构建时执行 `prisma generate` 与 `prisma migrate deploy`，再 `next build`。
 - `prisma/seed.ts` 创建两个演示 session（固定 UUID，写进 README）：
   - 已提交、**已支付**的 session；

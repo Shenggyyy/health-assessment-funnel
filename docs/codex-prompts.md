@@ -9,7 +9,7 @@
 3. 对 Claude Code 说「Px 做完了」。它亲自运行 lint、typecheck、test，并对照 DESIGN.md 验收。
 4. 发现不足：Claude Code 写成「返工 Px」提示词，我在同一个 Codex 对话里转发，Codex 返工后再验收一次。只有一两行、理由一目了然的小问题（拼写、配置项）由 Claude Code 直接改。严重偏离设计或需要大面积重写时，先停下来问我。
 5. Claude Code 汇报（Codex 做了什么、返工了什么、它直接改了什么）并给出 commit message。我说「确认提交」后，它 commit + push，并确认 GitHub Actions CI 通过。
-6. 它用几句话给我讲这个阶段的关键设计和面试可能的追问。
+6. （交付前暂停）它用几句话给我讲这个阶段的关键设计和面试可能的追问。
 
 时间安排（2 天）：
 - 第 1 天：P-1 环境 → P0 脚手架 + 数据库 → **P1 部署打通**（线上能访问 /api/health）→ P2 算法 → P3 分步保存
