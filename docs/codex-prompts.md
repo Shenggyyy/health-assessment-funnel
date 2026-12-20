@@ -13,7 +13,7 @@
 
 时间安排（2 天）：
 - 第 1 天：P-1 环境 → P0 脚手架 + 数据库 → **P1 部署打通**（线上能访问 /api/health）→ P2 算法 → P3 分步保存
-- 第 2 天：P4 结果鉴权 + /pay → P5 前端 → P6 种子数据 + 文档
+- 第 2 天：P4 结果鉴权 + /pay → P5 前端 → P6 种子数据 + 文档 → **P7 交付文档**（截止约 2026-12-22 15:00，从题目发布起算 48 小时）
 
 **你的并行任务**：Codex 做 P0 的时候，你去注册 Supabase 和 Vercel（都用 GitHub 登录），P1 马上要用。
 
@@ -115,11 +115,11 @@
 阅读 docs/DESIGN.md §7.4、§7.5、§7.6、§9.3、§9.4。本次只做阶段 P4。
 
 要求：
-1. POST /api/sessions/[sessionId]/submit：按 §7.4 实现，包括幂等和并发重复提交（依赖 assessments.session_id 唯一约束，冲突时读取已有结果）。core 答案快照写入 assessments 的强类型列。
-2. GET /api/sessions/[sessionId]/result：按 §7.5 实现，使用 P2 的 toPreview/toFull 和 access-policy；返回前用响应 schema 校验。
-3. POST /api/pay：按 §7.6 实现，包括幂等键的三种情况和有效期延长规则；在 next.config 中配置 rewrite，使 POST /pay 指向 /api/pay。
-4. tests/integration 覆盖 §9.3；tests/e2e 写 API 级端到端测试覆盖 §9.4（完整 funnel → preview → pay → full；并发提交只产生一条 assessment）。
-5. 非会员测试必须对整个响应 JSON 字符串断言不包含任何受保护的键名。
+1. POST /api/sessions/[sessionId]/submit：按 §7.4 实现。事务开头用 SELECT ... FOR UPDATE 锁住会话行（与 P3 的 PATCH 串行），已完成则返回已有结果；assessments.session_id 唯一约束保留为最后防线。core 答案快照写入 assessments 的强类型列。
+2. GET /api/sessions/[sessionId]/result：按 §7.5 实现，使用 P2 的 toPreview/toFull 和 access-policy；返回前用响应 schema 校验（locked 为固定枚举值的数组）。
+3. POST /api/pay：按 §7.6 实现。payment 用 INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING 判断是否新插入（不要靠捕获唯一冲突，冲突会让 Postgres 事务作废）；订阅延长必须是一条 ON CONFLICT (user_id) DO UPDATE ... GREATEST(...) 语句，不能先读后写。在 next.config 中配置 rewrite，使 POST /pay 指向 /api/pay。
+4. tests/integration 覆盖 §9.3；tests/e2e 写 API 级端到端测试，覆盖 §9.4 的全部条目，包括：完整 funnel → preview → pay → full；并发提交只产生一条 assessment；保存与提交并发；两笔幂等键不同的支付并发时，有效期正好延长 60 天。
+5. 非会员泄露断言按 §9.3 做：assessment 的键集合严格等于白名单；把响应去掉 locked 字段后序列化，断言不含任何受保护键名，也不含真实的 targetDate。不要直接对整个响应做字符串断言（locked 里本来就有这些名字），也不要因此删掉或放宽泄露检查。
 
 交付前运行三条命令并报告。
 ```
@@ -154,3 +154,21 @@
 
 交付前运行三条命令并报告。
 ```
+
+## P7 交付文档（约 1 小时，不经过 Codex）
+
+题目在线版的「交付方式」要求：从发布起 48 小时内，把交付物发到在线文档列出的 4 个邮箱，交付文档命名为 `【姓名】_全栈挑战_YYYYMMDD`（日期用发送当天）。PDF 里没有这一节。
+
+1. 发送前由 Claude Code 核对：
+   - 用无痕窗口打开线上地址，从头走完 funnel → 模拟支付 → 完整结果；
+   - 对线上地址跑一遍 README 里的 cURL，两个演示 sessionId 分别返回 preview 和 full；
+   - main 分支的 CI 是绿的，README 的徽章显示通过；
+   - 仓库是公开的，README 里的链接都能打开。
+2. Claude Code 起草交付文档，内容包括：
+   - 线上地址、GitHub 地址、CI 状态；
+   - 如何体验（funnel 入口、`/pay` 的 cURL、已支付和未支付的演示 sessionId）；
+   - 测试覆盖摘要和一键运行方式；
+   - Schema 图（链接到 `docs/schema.md`）；
+   - AI 使用复盘（由我定稿，素材来自 `docs/AI_LOG.md`）。
+3. 交付文档用什么格式（PDF / Word / 在线文档）由我决定。它不放进公开仓库；如果暂存在仓库目录里，先在 .gitignore 里补一条规则。
+4. 邮件由我自己发送。

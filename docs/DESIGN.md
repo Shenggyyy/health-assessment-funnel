@@ -8,20 +8,22 @@
 - 时限：2 天。优先级：**后端正确性 + 测试 > 部署可演示 > 前端体验 > 加分项**。
 - 题目评分五项：后端功底、DB 设计、逻辑闭环、测试与质量、AI 效率。
 - 必须交付：公网可访问的 funnel、`/pay` 的 cURL 示例、一个已支付的测试 sessionId、GitHub 仓库（README + API 文档）、自动化测试（一键运行，接 CI）、Schema 图、AI 使用复盘。
+- 交付方式（只有题目的在线版写了，PDF 里没有）：从题目发布起 48 小时内（约 2026-12-22 15:00 前），把交付物发到在线文档列出的 4 个邮箱；交付文档命名为 `【姓名】_全栈挑战_YYYYMMDD`。邮件由本人发送；交付文档的整理见 `docs/codex-prompts.md` 的 P7。
 
-## 1. 竞品数据流观察（BetterMe Pilates funnel，2026-12-20 实测）
+## 1. 竞品数据流观察（BetterMe Pilates funnel，2026-12-20 两次实测）
 
-实测走完全部问题，直到「输入邮箱」页（付费墙在邮箱之后，未继续）。测试时使用虚构数据：女，28 岁，165 cm，68 kg，目标 60 kg。
+- 第一次实测：走完全部问题，停在「输入邮箱」页。使用虚构数据：女，28 岁，165 cm，68 kg，目标 60 kg。
+- 第二次实测：由 Codex 在浏览器里完成，原始记录只留在本地 `docs/competitor/`。走到首次出现订阅报价为止，没有购买，所以**没有观察到会员端实际返回什么**。
 
 **流程形态**
-- 首页选择年龄段后才创建测评：URL 出现 `order=<uuid>`，cookie 出现 `session_uuid`。即**会话在第一次有效交互时创建**，不是打开页面就创建。
+- 首页选择年龄段之后，URL 才出现 `order=<uuid>`，cookie 才出现 `session_uuid`，后续页面一直复用这个值。从前端只能确认这个标识什么时候出现、怎样复用，**无法确证服务端什么时候创建会话**。
 - 约 35 步，分为 My Profile / Activity / Lifestyle & Habits / Nutrition / Almost There 几个章节，顶部显示章节名。
 - 问题之间穿插「激励/说明页」（只有文案和 CONTINUE，不产生数据）。
 - 题型三种：
   1. 单选：点选项后**自动进入下一步**；
   2. 多选：「Choose all that apply」+ NEXT STEP，且有互斥的「None of the above」；
   3. 数值输入：身高支持 ft/in 与 cm 切换，页面给出合法范围提示（"Please, enter a value from 3 ft to 7 ft 11 in"），并要求勾选健康数据处理授权。
-- 该 flow 面向女性，性别被预设为 female，不提问。
+- 该 flow 面向女性，不问性别；内部是否预设为 female，从前端无法确认。
 
 **身体数据与即时反馈（最后一个章节 Almost There）**
 - 顺序：身高 → 当前体重 → 目标体重 → 年龄。合法范围：身高 90–243 cm，体重与目标体重 25–300 kg；年龄低于 18 显示「You are not eligible」。
@@ -33,23 +35,24 @@
 **提交后（免费可见部分）**
 - 「Analyzing your answers」进度动画（约 20 秒，按章节逐个打勾）。
 - 「wellness profile」：BMI 数值与刻度条（15 / 18.5 / 25 / 30 / 40），以及体型、生活方式、活动水平、代谢类型等标签。
-- 预测预览：「前 7 周可减 2.8 kg」，曲线只画到第 7 周和终点目标，**没有给出具体达成日期**。
-- 之后要求输入邮箱才能获取计划；付费墙在邮箱之后。
+- 预测预览：第一次实测显示「前 7 周可减 2.8 kg」，曲线只画到第 7 周和终点目标。第二次实测的输入不同，显示前 6 周的减重量就覆盖了整个目标差额。两次都**没有给出具体达成日期**，也没有每日热量和逐周明细。两个样本推不出竞品计算周期的规则。
+- 画像之后的路径（第二次实测）：近期重要活动题 → 背书页 → 输入邮箱 → 输入姓名 → 四周计划示意图（页面注明仅为示意）→ 订阅页。订阅页有 3 个套餐（一周试用 / 四周 / 十二周）、约 10 分钟的倒计时、已自动应用的优惠码和自动续费说明。
 - 问卷完成后 `localStorage.quiz_progress` 被清空，并上报 `questionnaire_capture`，推测答案在完成时一次性提交到服务端。
 
-**持久化方式**
+**持久化方式**（第一次实测的观察，第二次没有复核）
 - 答案保存在浏览器 `localStorage.quiz_progress`，结构分两块：
   - `answers.required`：**有稳定命名的核心字段**（gender、goalType、fitnessLevel、bodyZones、dietId、preferredMeasureSystem 等），是后续计算真正要用的；
   - `answers.extra`：`{ 问题ID: 选项ID | 选项ID[] }`，用于营销/个性化的大量附加问题。
-- 每一步只向后端发送埋点（`/api/monitoring/otel/metrics/user_changed_onboarding_step_N`），未观察到逐步保存答案的接口。也就是说进度恢复依赖本地存储，换设备会丢。
+- 每一步只向后端发送埋点（`/api/monitoring/otel/metrics/user_changed_onboarding_step_N`），未观察到逐步保存答案的接口。由此推测进度恢复依赖本地存储，换设备就会丢失。
 
 **对我们设计的启发**
 1. 沿用「核心字段 + 可扩展附加字段」的思路：核心字段有严格类型校验，附加问题不需要改表就能新增。
 2. 比竞品更进一步：**每一步同步到服务端**（题目要求），进度跨设备可恢复，前端只在本地保存 sessionId。
-3. 会话在用户第一次作答时创建，避免空会话堆积。
+3. 会话在用户第一次作答时创建，避免空会话堆积。这是我们自己的选择，不依赖对竞品的推断。
 4. 数值输入在前后端都做范围校验，后端是最终防线。
-5. **免费层与付费层的分界与竞品一致**：BMI 和分类免费展示；达成日期、每日热量、完整预测曲线是付费内容。
+5. **免费层与付费层的分界是我们自己的判断，不是照搬竞品**。竞品免费层已经给出 BMI、画像标签和大致的减重周期，会员端返回什么没有观察到。我们免费展示 BMI、分类和用户自己填写的体重与目标；达成日期、周数、每日热量、BMR/TDEE、每周速度和预测曲线一起锁定。理由有两个：一是题目要求非会员「隐藏具体的预测曲线数据」；二是只要给出「周数 + 减重量」，就能反推出每周速度和整条曲线，所以这几个字段必须一起锁。
 6. 竞品不拦截「减重但目标更重」，我们在提交时做跨字段校验（§6.2），比竞品更严格；前端可以像竞品一样做即时提示。
+7. 竞品的倒计时、优惠码、未经核实的用户数和背书，我们都不做（§8）；邮箱和姓名收集不在本次范围内（§11）。
 
 ## 2. 技术栈
 
@@ -180,7 +183,7 @@ tests/
 ### 5.3 关键设计取舍（面试时要能讲）
 
 - **答案按题拆行 + jsonb 值**：新增问题不改表；并发修改不同题目不会互相覆盖（如果整份答案存成一个 jsonb，后写的请求会覆盖先写的）。代价是数据库层无法约束每题的类型，所以由应用层按问题目录校验，且计算所需的核心字段在提交时**快照成强类型列**存进 assessments。
-- **订阅挂在用户而不是 session 上**：用户再做一次测评，会员仍然有效。
+- **订阅挂在用户而不是 session 上**：会员身份属于人，不属于某一次测评。要如实说明的是：现在是匿名模式，`POST /api/sessions` 每次都新建一个 user，所以重新开始的测评暂时继承不到会员。这个结构是为以后接入登录（同一个 user 下有多个 session）预留的，README 里写明这一点。
 - **payments 单独成表**：订阅是「当前状态」，支付是「不可变流水」；幂等键放在流水上。
 - **assessments 存 algorithm_version 和输入快照**：算法升级后，旧结果仍可解释、可复算。
 
@@ -281,6 +284,9 @@ tests/
 
 写入语义（**在一个事务里**）：
 
+0. 先锁住会话行：`SELECT status FROM quiz_sessions WHERE id = $id FOR UPDATE`。不存在 → 404，已完成 → 409 `SESSION_COMPLETED`。
+   为什么要加锁：保存和提交（§7.4）必须串行。不加锁的话，可能出现这样的顺序：保存请求检查到「未完成」→ 提交在这时完成 → 保存请求照样写入答案。结果是已完成会话的答案和 assessment 快照对不上。
+   代价是同一会话的保存请求会排队执行，但一个会话只有一个用户在答题，可以接受。即使串行，下面的 seq 条件也仍然需要，因为请求到达服务端的顺序本身可能是乱的。
 1. 每个答案执行：
    ```sql
    INSERT INTO quiz_answers (...) VALUES (...)
@@ -294,7 +300,6 @@ tests/
    UPDATE quiz_sessions SET current_step = $step, max_client_seq = $seq, updated_at = now()
    WHERE id = $id AND status = 'in_progress' AND max_client_seq < $seq;
    ```
-3. 先检查 session 存在（404）且未完成（409）。
 
 响应 `200`：
 
@@ -306,10 +311,12 @@ tests/
 
 ### 7.4 `POST /api/sessions/{sessionId}/submit` 提交并计算
 
-1. session 不存在 → 404；
-2. 已完成 → 直接返回已有结果，状态码 `200`（幂等）；
-3. 缺 core 字段 → 422 `INCOMPLETE_ANSWERS`；跨字段校验失败 → 422 `VALIDATION_ERROR`；
-4. 事务内：插入 assessment（`session_id` 唯一）、把 session 改为 completed（`WHERE status = 'in_progress'`）。并发重复提交时，唯一约束冲突的一方读取已有结果返回 `200`；
+以下步骤都在一个事务里执行：
+
+1. `SELECT … FROM quiz_sessions WHERE id = $id FOR UPDATE` 锁住会话行（与 §7.3 的保存请求串行）。不存在 → 404；
+2. 已完成 → 返回已有结果，状态码 `200`（幂等）。并发的重复提交被锁排成先后顺序，后到的一方在这一步读到已完成，直接返回已有结果；
+3. 在锁内读取答案：缺 core 字段 → 422 `INCOMPLETE_ANSWERS`；跨字段校验失败 → 422 `VALIDATION_ERROR`；
+4. 插入 assessment，把 session 改为 completed（`WHERE status = 'in_progress'`）。`assessments.session_id` 的唯一约束保留，作为最后一道防线；
 5. 首次成功返回 `201`，响应体与 `GET /result` 相同（按访问权限返回 preview 或 full）。
 
 ### 7.5 `GET /api/sessions/{sessionId}/result` 结果（鉴权差异化）
@@ -353,6 +360,8 @@ tests/
 }
 ```
 
+`locked` 在响应 schema 里定义为固定枚举值组成的数组，只能出现上面这 7 个名字。它是受保护字段名在 preview 响应里唯一允许出现的位置，§9.3 的泄露断言会先把它去掉再检查。
+
 **实现要求**：preview 必须**按白名单从头构造**（`toPreview(assessment)` 只挑允许的字段），不能从 full 对象上删字段。这样以后新增字段默认不会泄露给非会员。preview 和 full 各有一个 Zod 响应 schema（strict），返回前校验。
 
 ### 7.6 `POST /api/pay` 模拟支付回调
@@ -365,11 +374,22 @@ tests/
 
 `plan` 可选，默认 `monthly`（999 美分，USD，30 天）。
 
-逻辑（事务内）：
+逻辑（事务内，`$now` 由参数注入）：
 1. session 不存在 → 404；
-2. 若 `idempotencyKey` 已存在：属于同一 session → 返回原结果 `200`，不重复延长；属于其他 session → 409 `IDEMPOTENCY_KEY_REUSED`；
-3. 否则插入 payment（succeeded），upsert subscription：`status = active`，`current_period_end = max(now, 原到期时间) + 30 天`；
-4. 并发同幂等键：依赖 `idempotency_key` 唯一约束，冲突方读取已有记录返回。
+2. 插入 payment（succeeded），使用 `INSERT … ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`。
+   - 没有返回行，说明这个幂等键已经存在（包括两个同幂等键的请求并发到达、另一方先插入的情况）：读取已有记录。属于同一 session → 返回原结果 `200`，不重复延长；属于其他 session → 409 `IDEMPOTENCY_KEY_REUSED`。
+   - 不能先插入、遇到唯一冲突再捕获：在 Postgres 里，唯一冲突会让整个事务作废，之后的读取都会失败。
+3. 新插入成功时，用**一条** upsert 语句延长订阅：
+   ```sql
+   INSERT INTO subscriptions (...) VALUES (..., 'active', $now, $now + interval '30 days')
+   ON CONFLICT (user_id) DO UPDATE SET
+     status = 'active',
+     current_period_start = CASE WHEN subscriptions.current_period_end > $now
+                                 THEN subscriptions.current_period_start ELSE $now END,
+     current_period_end = GREATEST(subscriptions.current_period_end, $now) + interval '30 days',
+     updated_at = $now;
+   ```
+   不能先 SELECT 读出到期时间、在应用里算好再写回。否则两笔幂等键不同的支付同时到达时，会读到同一个旧值，结果只延长 30 天（丢失更新）。`ON CONFLICT DO UPDATE` 会锁住冲突行，并基于最新的行值计算，所以两笔支付一定各加 30 天。
 
 响应 `200`：
 
@@ -388,13 +408,19 @@ tests/
 前端不计分，但评审会在线上亲自走一遍，所以要**干净、可信、节奏顺畅**，不能是裸表单。
 
 - 移动端优先，一屏一题，顶部进度条和章节名；单选题点选后自动前进；多选题有「下一步」；数值题有单位提示、范围提示和行内错误。
-- 参考竞品：数值题下方放一句「为什么问这个」；输入体重后立即显示 BMI（前端本地计算，仅用于提示）；目标体重低于健康下限或与目标方向矛盾时即时提示。
-- 在 3–4 个问题之间穿插 2 个说明页（例如「我们如何计算你的计划」，介绍 Mifflin-St Jeor 公式）。
+- 参考竞品：数值题下方放一句「为什么问这个」；输入体重后立即显示 BMI（前端本地计算，仅用于提示）；目标体重低于健康下限或与目标方向矛盾时即时提示，并指明应该改目标方向还是改数值。
+- 在 3–4 个问题之间穿插 2 个说明页，说明页要**回应上一题的回答**：例如在运动频率之后，解释它如何影响热量估算（介绍 Mifflin-St Jeor 公式和活动系数）；在目标体重之后，复述用户的方向和差额。说明页不计入题数和进度。
 - **不编造**用户数量、评价、媒体背书等社会证明；可信感来自清晰的说明、隐私说明和专业的计算解释。
 - 首次作答时调用 `POST /api/sessions`，sessionId 存 `localStorage`；页面加载时如果有 sessionId 就 `GET` 恢复到 `currentStep`；404 时清掉并重新开始。
 - 每步保存调用 PATCH，`clientSeq` 单调递增；网络失败时提示并允许重试，不丢已填内容。
-- 提交后显示约 2 秒的「分析中」过渡页，再进入结果页。
-- 结果页：非会员显示 BMI 等可见信息，被锁定部分显示占位的模糊曲线（**占位图不含真实数据**，因为接口根本没返回）和付费弹窗；弹窗按钮明确标注「模拟支付（演示）」；支付成功后重新请求结果，展示完整曲线（用一个轻量图表库或 SVG 手绘）。
+  - 重试同一次保存时**沿用原来的 clientSeq**。超时的请求结果未知，可能已经写入了；沿用原序号时，如果它已写入，重试就是空操作，而且这次重试不会用旧内容覆盖之后的新编辑。
+  - 响应里的 `ignored` 不算失败。
+  - 最后一题保存成功后才允许提交；否则提交时可能读不到最后一个答案，返回 422。
+- 提交后显示「分析中」过渡页：等真实的提交请求返回，并且至少停留约 2 秒，再进入结果页。不伪造逐项百分比。
+- 结果页：非会员显示 BMI 等可见信息，被锁定部分显示占位的模糊曲线（**占位图不含真实数据**，因为接口根本没返回）和付费弹窗。
+  - 弹窗列出解锁后能看到的具体内容；按钮明确标注「模拟支付（演示）」，并写明不会扣款或续费。不做倒计时和优惠码。
+  - 支付成功后重新请求结果，展示完整曲线（用一个轻量图表库或 SVG 手绘）；支付失败时保留 preview。
+  - 订阅过期后回到 preview 时，清除页面上之前显示的完整结果。
 - 页脚加健康免责声明：结果仅供参考，不构成医疗建议。
 - 界面文案默认中文。
 
@@ -420,7 +446,12 @@ tests/
 
 ### 9.3 鉴权差异化
 - 未提交请求结果 → 409
-- 非会员：`access = preview`，并对整个响应 JSON 字符串断言不包含 `projection`、`dailyCalories`、`targetDate`、`bmr`、`tdee` 等受保护键
+- 非会员：`access = preview`，并验证以下三点：
+  - `assessment` 的键集合严格等于白名单；
+  - 把响应去掉 `locked` 字段后序列化为字符串，断言不包含任何受保护键名（`projection`、`dailyCalories`、`targetDate`、`weeksToGoal`、`weeklyRateKg`、`bmr`、`tdee`）；
+  - 同一个字符串里不包含这次 assessment 真实的 `targetDate` 日期字符串。
+  
+  不能直接对整个响应做字符串断言，因为 `locked` 数组本身就合法地列出了这些名字，断言一定会误判（§7.5）。
 - 会员：`access = full`，字段完整
 - 订阅过期（把 `current_period_end` 改为过去）→ 回到 preview
 - 响应头 `Cache-Control` 包含 `no-store`
@@ -429,6 +460,8 @@ tests/
 - 完整流程：创建 → 逐步保存 → 提交 → 结果为 preview → `/api/pay` → 结果变为 full
 - 重复支付同一幂等键 → 200 且有效期不变；不同 session 复用幂等键 → 409；不存在的 session → 404
 - 并发提交 → 只生成一条 assessment
+- 保存与提交并发（`Promise.all` 同时发 PATCH 和 submit，多跑几轮）→ 要么 PATCH 先生效、被提交读到，要么 PATCH 返回 409；提交后 quiz_answers 不再变化，并且与 assessment 快照一致
+- 同一用户两笔幂等键不同的支付并发 → 有效期正好延长 60 天
 - 可选：Playwright 在浏览器里走一遍 funnel（时间允许再做）
 
 ### 9.5 README 中的覆盖说明
