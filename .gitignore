@@ -1,0 +1,50 @@
+# 依赖与构建产物
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# 环境变量与密钥（只提交 .env.example）
+.env
+.env.*
+!.env.example
+
+# 部署平台本地配置
+.vercel/
+
+# 日志
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# 测试产物
+/test-results/
+/playwright-report/
+/playwright/.cache/
+
+# 本地数据库数据（如果 docker volume 映射到项目目录）
+/.data/
+/pgdata/
+
+# AI 工具的本地个人设置（CLAUDE.md、AGENTS.md 本身要提交）
+.claude/settings.local.json
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# 公司的笔试题原文：只留在本地，不公开
+docs/fullstack-challenge.pdf
+
+# 竞品截图（可能含个人邮箱）：只留在本地
+docs/competitor/
