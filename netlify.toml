@@ -1,0 +1,6 @@
+# Netlify 构建配置（Vercel 用 vercel.json，两者执行同一个 deploy:build 脚本）。
+# deploy:build = prisma generate → prisma migrate deploy（使用 DIRECT_URL）→ next build。
+# Next.js 运行时由 Netlify 自动识别并安装适配器；Node 版本读取 .nvmrc。
+[build]
+  command = "npm run deploy:build"
+  publish = ".next"
