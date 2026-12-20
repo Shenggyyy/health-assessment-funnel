@@ -1,0 +1,573 @@
+{
+  "info": {
+    "name": "健康测评 API",
+    "description": "默认请求线上站点。只查看固定示例请运行「只读演示」。运行「完整流程」会向所选服务写入一组测试数据，建议先将 baseUrl 改为 http://localhost:3000。地址末尾不加斜杠。其余变量由脚本维护，无需手动填写。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://health-assessment-funnel.netlify.app",
+      "type": "string"
+    },
+    {
+      "key": "flowSessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "periodEnd",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('响应禁止缓存', () => {",
+          "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "只读演示",
+      "description": "只调用 GET。两个演示会话需事先通过种子脚本创建。若已支付的会员期限已过，请参考 README 续期。",
+      "item": [
+        {
+          "name": "健康检查",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "description": "检查服务和数据库连接。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('数据库可用', () => pm.expect(data).to.eql({status: 'ok', db: 'ok'}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "已支付 · 完整结果",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/00000000-0000-4000-8000-000000000001/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "00000000-0000-4000-8000-000000000001",
+                "result"
+              ]
+            },
+            "description": "已支付示例的会员期从首次种子支付起计 30 天。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal('00000000-0000-4000-8000-000000000001'));",
+                  "pm.test('会员可查看 1450 kcal、17 周和真实曲线', () => {",
+                  "  pm.expect(data.access).to.equal('full');",
+                  "  pm.expect(data.subscription.status).to.equal('active');",
+                  "  pm.expect(data.assessment).to.include({ bmi: 25.2, dailyCalories: 1450, weeksToGoal: 17 });",
+                  "  pm.expect(data.assessment.projection).to.have.lengthOf(18);",
+                  "  pm.expect(data.assessment.projection[0].weightKg).to.equal(68.5);",
+                  "  pm.expect(data.assessment.projection[17]).to.include({ week: 17, date: data.assessment.targetDate, weightKg: 60 });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "未支付 · 预览",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/00000000-0000-4000-8000-000000000002/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "00000000-0000-4000-8000-000000000002",
+                "result"
+              ]
+            },
+            "description": "请保留此会话的未支付状态。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal('00000000-0000-4000-8000-000000000002'));",
+                  "pm.test('预览只含五项公开指标，七项计划信息保持锁定', () => {",
+                  "  pm.expect(data.access).to.equal('preview');",
+                  "  pm.expect(data.assessment).to.have.keys('bmi', 'bmiCategory', 'goal', 'currentWeightKg', 'targetWeightKg');",
+                  "  pm.expect(data.locked).to.have.members(['targetDate', 'weeksToGoal', 'dailyCalories', 'bmr', 'tdee', 'weeklyRateKg', 'projection']);",
+                  "  pm.expect(data.paywall.payEndpoint).to.equal('/api/pay');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "完整流程",
+      "description": "按顺序运行全部请求。每轮创建一个新的匿名用户和会话，写入答案、测评和一笔模拟支付。请求 7 会用同一个幂等键重放请求 6。",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const vars = pm.collectionVariables;",
+              "const url = pm.variables.replaceIn(pm.request.url.toString());",
+              "const origin = pm.variables.get('baseUrl');",
+              "if (pm.request.method === 'POST' && url === origin + '/api/sessions') {",
+              "  for (const name of ['flowSessionId', 'paymentId', 'periodEnd']) vars.set(name, '');",
+              "} else {",
+              "  const id = vars.get('flowSessionId');",
+              "  const valid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id);",
+              "  const fixed = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];",
+              "  const sessionUrl = origin + '/api/sessions/' + id;",
+              "  const paying = [origin + '/pay', origin + '/api/pay'].includes(url);",
+              "  const correctTarget = paying",
+              "    ? JSON.parse(pm.variables.replaceIn(pm.request.body.raw)).sessionId === id",
+              "    : ['', '/answers', '/submit', '/result'].some(suffix => url === sessionUrl + suffix);",
+              "  if (!valid || fixed.includes(id) || !correctTarget || pm.variables.get('flowSessionId') !== id) {",
+              "    console.error('已拦截请求。请从第 1 步创建新会话，勿使用固定演示会话或覆盖 flowSessionId。');",
+              "    pm.execution.skipRequest();",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "1 创建新会话",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions"
+              ]
+            },
+            "description": "保存服务端分配的会话 ID，后续请求自动引用。",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.test('保存空白会话的标识', () => {",
+                  "  pm.expect(pm.response.code).to.equal(201);",
+                  "  pm.expect(data).to.include({ status: 'in_progress', currentStep: 0, maxClientSeq: 0 });",
+                  "  pm.expect(data.answers).to.eql({});",
+                  "  pm.expect(data.sessionId).to.be.a('string').and.have.lengthOf(36);",
+                  "  pm.collectionVariables.set('flowSessionId', data.sessionId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2 保存全部八题",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{flowSessionId}}/answers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{flowSessionId}}",
+                "answers"
+              ]
+            },
+            "description": "演示批量保存。单题增量保存使用同一接口。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientSeq\": 1,\n  \"currentStep\": 8,\n  \"answers\": {\n    \"sex\": \"female\",\n    \"goal\": \"lose\",\n    \"activityLevel\": \"light\",\n    \"age\": 28,\n    \"heightCm\": 165,\n    \"weightKg\": 68.5,\n    \"targetWeightKg\": 60,\n    \"focusAreas\": [\n      \"belly\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('八题写入，进度到第 8 题', () => {",
+                  "  const body = JSON.parse(pm.request.body.raw);",
+                  "  pm.expect(data.applied).to.have.members(Object.keys(body.answers));",
+                  "  pm.expect(data.ignored).to.eql([]);",
+                  "  pm.expect(data.session.sessionId).to.equal(pm.collectionVariables.get('flowSessionId'));",
+                  "  pm.expect(data.session.currentStep).to.equal(8);",
+                  "  pm.expect(data.session.answers).to.eql(body.answers);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 读取保存进度",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{flowSessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{flowSessionId}}"
+              ]
+            },
+            "description": "已完成第 8 题，下一次保存应从序号 2 开始。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal(pm.collectionVariables.get('flowSessionId')));",
+                  "pm.test('进度和答案均已保存', () => {",
+                  "  pm.expect(data).to.include({status:'in_progress', currentStep:8, maxClientSeq:1, completedAt:null});",
+                  "  pm.expect(Object.keys(data.answers)).to.have.lengthOf(8);",
+                  "  pm.expect(data.answers.weightKg).to.equal(68.5);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4 提交测评",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{flowSessionId}}/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{flowSessionId}}",
+                "submit"
+              ]
+            },
+            "description": "首次提交应返回 201。同一会话再次提交会返回 200。",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal(pm.collectionVariables.get('flowSessionId')));",
+                  "pm.test('预览只含五项公开指标，七项计划信息保持锁定', () => {",
+                  "  pm.expect(data.access).to.equal('preview');",
+                  "  pm.expect(data.assessment).to.have.keys('bmi', 'bmiCategory', 'goal', 'currentWeightKg', 'targetWeightKg');",
+                  "  pm.expect(data.locked).to.have.members(['targetDate', 'weeksToGoal', 'dailyCalories', 'bmr', 'tdee', 'weeklyRateKg', 'projection']);",
+                  "  pm.expect(data.paywall.payEndpoint).to.equal('/api/pay');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5 查看未支付预览",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{flowSessionId}}/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{flowSessionId}}",
+                "result"
+              ]
+            },
+            "description": "检查公开指标和锁定字段。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal(pm.collectionVariables.get('flowSessionId')));",
+                  "pm.test('预览只含五项公开指标，七项计划信息保持锁定', () => {",
+                  "  pm.expect(data.access).to.equal('preview');",
+                  "  pm.expect(data.assessment).to.have.keys('bmi', 'bmiCategory', 'goal', 'currentWeightKg', 'targetWeightKg');",
+                  "  pm.expect(data.locked).to.have.members(['targetDate', 'weeksToGoal', 'dailyCalories', 'bmr', 'tdee', 'weeklyRateKg', 'projection']);",
+                  "  pm.expect(data.paywall.payEndpoint).to.equal('/api/pay');",
+                  "});",
+                  "pm.test('BMI 为 25.2', () => pm.expect(data.assessment.bmi).to.equal(25.2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6 模拟支付",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pay"
+              ]
+            },
+            "description": "幂等键由本轮自动创建的会话 ID 构造，每个会话各自使用一个键。不会实际扣款。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{flowSessionId}}\",\n  \"idempotencyKey\": \"postman-{{flowSessionId}}\",\n  \"plan\": \"monthly\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('记录支付 ID 和订阅到期时间', () => {",
+                  "  pm.expect(data.status).to.equal('succeeded');",
+                  "  pm.expect(data.paymentId).to.be.a('string').and.have.lengthOf(36);",
+                  "  pm.expect(data.subscription.status).to.equal('active');",
+                  "  pm.expect(data.subscription.currentPeriodEnd).to.be.a('string');",
+                  "  pm.collectionVariables.set('paymentId', data.paymentId);",
+                  "  pm.collectionVariables.set('periodEnd', data.subscription.currentPeriodEnd);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7 用 /pay 重放同一笔支付",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pay"
+              ]
+            },
+            "description": "验证兼容路径和幂等性，流水与订阅到期时间应保持不变。",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{flowSessionId}}\",\n  \"idempotencyKey\": \"postman-{{flowSessionId}}\",\n  \"plan\": \"monthly\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('重放不会重复续期', () => {",
+                  "  pm.expect(data.status).to.equal('succeeded');",
+                  "  pm.expect(data.paymentId).to.equal(pm.collectionVariables.get('paymentId'));",
+                  "  pm.expect(data.subscription.currentPeriodEnd).to.equal(pm.collectionVariables.get('periodEnd'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8 查看完整结果",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{flowSessionId}}/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{flowSessionId}}",
+                "result"
+              ]
+            },
+            "description": "已支付，应返回会员完整计划。"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('会话标识匹配', () => pm.expect(data.sessionId).to.equal(pm.collectionVariables.get('flowSessionId')));",
+                  "pm.test('会员可查看 1450 kcal、17 周和真实曲线', () => {",
+                  "  pm.expect(data.access).to.equal('full');",
+                  "  pm.expect(data.subscription.status).to.equal('active');",
+                  "  pm.expect(data.assessment).to.include({ bmi: 25.2, dailyCalories: 1450, weeksToGoal: 17 });",
+                  "  pm.expect(data.assessment.projection).to.have.lengthOf(18);",
+                  "  pm.expect(data.assessment.projection[0].weightKg).to.equal(68.5);",
+                  "  pm.expect(data.assessment.projection[17]).to.include({ week: 17, date: data.assessment.targetDate, weightKg: 60 });",
+                  "});",
+                  "pm.test('有效期与支付结果一致', () => pm.expect(data.subscription.currentPeriodEnd).to.equal(pm.collectionVariables.get('periodEnd')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
