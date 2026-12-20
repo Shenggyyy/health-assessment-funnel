@@ -44,11 +44,11 @@ npm run dev
 
 ## 用 cURL 跑完整流程
 
-下面的 Bash 脚本依赖 cURL 和 Node.js 24。默认只写入本机开发库，使用新建的会话，不改动两个固定示例。每个请求打印一行 JSON。支付前的结果为 `preview`，支付后为 `full`。重试同一次支付时复用 `KEY`。
+下面的 Bash 脚本依赖 cURL 和 Node.js 24，默认请求线上地址，可以直接复制运行；在本机运行时把 `BASE` 改成 `http://localhost:3000`。脚本每次新建一个会话，不改动两个固定示例。每个请求打印一行 JSON：支付前的结果为 `preview`，支付后为 `full`。第 5 步调用题目要求的 `/pay`，再用同一个 `KEY` 重放一次，返回同一个 `paymentId`，会员期不会重复延长。
 
 ```bash
 set -euo pipefail
-BASE=http://localhost:3000
+BASE=https://health-assessment-funnel.netlify.app
 JSON='Content-Type: application/json'
 
 # 1. 创建
@@ -75,10 +75,13 @@ echo
 curl -fsS "$URL/result"
 echo
 
-# 5. 模拟支付
+# 5. 模拟支付：/pay 由 Next.js 转发到 /api/pay
 KEY=$(node -p 'crypto.randomUUID()')
-curl -fsS "$BASE/api/pay" -H "$JSON" \
-  -d "{\"sessionId\":\"$SID\",\"idempotencyKey\":\"$KEY\",\"plan\":\"monthly\"}"
+PAY="{\"sessionId\":\"$SID\",\"idempotencyKey\":\"$KEY\",\"plan\":\"monthly\"}"
+curl -fsS "$BASE/pay" -H "$JSON" -d "$PAY"
+echo
+# 用同一个 KEY 重放：返回同一个 paymentId 和到期时间
+curl -fsS "$BASE/pay" -H "$JSON" -d "$PAY"
 echo
 
 # 6. 查询完整结果
@@ -86,7 +89,7 @@ curl -fsS "$URL/result"
 echo
 ```
 
-**Postman** 可导入 [docs/postman_collection.json](docs/postman_collection.json)。集合变量 `baseUrl` 默认是线上地址。只对比演示数据时运行「只读演示」。运行「完整流程」前建议改为 `http://localhost:3000`，然后按顺序执行整个文件夹。脚本会记录新建的会话，并用 `/pay` 重放 `/api/pay` 的同一笔请求，验证支付 ID 和到期时间保持不变。
+**Postman** 可导入 [docs/postman_collection.json](docs/postman_collection.json)。集合变量 `baseUrl` 默认是线上地址。只对比演示数据时运行「只读演示」。「完整流程」可以直接对线上运行，也可以把 `baseUrl` 改为 `http://localhost:3000` 后在本机运行，按顺序执行整个文件夹。脚本会记录新建的会话，并用 `/pay` 重放 `/api/pay` 的同一笔请求，验证支付 ID 和到期时间保持不变。
 
 ## API 文档
 
@@ -358,6 +361,53 @@ echo
 | P4 提交、结果与模拟支付 | Codex | Claude Code | `fbeb839` |
 | P5 移动端测评流程 | Codex | Claude Code | `56f6a82` |
 | CI 修复：类型检查前生成 Next.js 类型 | Claude Code | 袁升确认提交 | `aa96ea6` |
-| P6 演示种子与文档 | Codex（线上清理经袁升确认） | Claude Code，并修正页脚被 Netlify 徽标遮挡 | 待提交后补 |
+| P6 演示种子与文档 | Codex（线上清理经袁升确认） | Claude Code，并修正页脚被 Netlify 徽标遮挡 | `c22e354` |
+| P6.5 `/pay` 的 HTTP 测试、浏览器测试接入 CI | Codex | Claude Code（含变异测试）；同时按实现更新 DESIGN §5.1 | `d37b55a` |
+| P7 交付前核对、README 修订、交付文档 | Claude Code | 袁升 | — |
 
 ## AI 复盘
+
+### 分工方式
+
+我用了两个 AI，并给它们不同的角色：
+
+- **Claude Code 做技术负责人和审查者**：和我一起写设计文档（[DESIGN.md](docs/DESIGN.md)）、给 Codex 的规则（[AGENTS.md](AGENTS.md)）和每个阶段的提示词；Codex 交付后，它亲自跑 lint、类型检查和测试，读 diff，对照设计逐条验收，并对高风险阶段做对抗测试。
+- **Codex 做主力开发**：按阶段实现代码和测试，每个阶段写一份报告（[docs/reports/](docs/reports/)）。设计有问题时先在报告里提出，不擅自偏离。
+- **我负责决策**：所有设计变更、平台登录与授权、线上数据的删除，都由我确认后才执行。两个 AI 之间不直接通信，由我转发。
+
+这样做的目的是不把 AI 当成「代码生成器」，而是让一个 AI 写、另一个 AI 带着设计去审，我来拍板。每次修正或否决都记进 [docs/AI_LOG.md](docs/AI_LOG.md)，下面的例子都来自这份日志。
+
+从 P0 开工（12 月 20 日 17:13）到 P6.5 验收结束（21:33），实现加验收共约 4 小时 20 分钟，部分阶段在两个 Codex 对话里并行（各阶段用时见 [AI_LOG](docs/AI_LOG.md#阶段用时)）。
+
+### 各环节怎么用 AI
+
+- **数据库建模**：先让 AI 观察竞品 BetterMe 的数据流（哪一步产生什么数据、哪些需要持久化、付费前后能看到什么），再一起定下 6 张表：答案按题分行、提交时保存输入快照、订阅挂在用户上、支付流水和订阅分表、幂等键全局唯一。Codex 写迁移时把性别、目标、活动水平从原生 enum 改成了 varchar 加 CHECK，并说明理由（以后增删取值只需改约束）；审查后我接受了这个偏离，并同步更新了设计文档。
+- **Mock 数据**：种子脚本复用真实的提交和支付服务，保证演示数据和真实流程一致。两个演示 session 属于不同用户，否则未支付的那份也会被会员权益覆盖。AI 提前提醒了一个坑：Zod 只接受合法的 v4 UUID，「全 0 加 1」这种写法会被拒绝。清理线上测试数据时，先只读统计行数，等我明确确认后，才在一个事务里执行。
+- **复杂逻辑**：
+  - 健康算法：Mifflin-St Jeor 公式、整数舍入、UTC 日期；
+  - 分步保存的并发：锁住会话行，每道题按客户端序号只接受更新的值；
+  - 支付幂等：幂等键唯一约束，加上一次原子的续期更新；
+  - 非会员结果：按白名单构造，而不是从完整结果里删字段。
+- **测试与边界**：现在共有 323 个 Vitest 测试和 10 个 Playwright 测试，都在 CI 里跑。除了让 Codex 生成边界用例，审查时还做了几件「不信报告」的事：
+  - 用真实服务构造乱序、重复和 30 路并发保存；
+  - 8 路同键并发支付；
+  - 对算法做 57,361 组输入的全量扫描；
+  - 交付前把 `/pay` 的转发故意改坏，确认 8 个新测试全部失败，证明测试不是摆设。
+
+### 否决或修正 AI 方案的例子
+
+1. **否决竞品调研里的一个结论。** Codex 的调研总结写着「预测周期随测评结果变化（本次 6 周，原记录 7 周）」。我没有据此改设计：两次实测的输入不同，第二次也没记录输入，两个样本推不出规律；调研正文自己也写了「无法由两例推导固定周期」，是总结说得比正文更满。
+2. **修改防泄露测试的方案。** Codex 指出，响应里的 `locked` 数组（列出被锁字段的名字）会让「整个响应不含受保护键名」的断言误判，建议改成递归检查对象键、放行 `locked` 里的字符串。我采纳了这个问题，但换了更简单的做法：测试先剥掉 `locked`，再对整串做断言，同时断言字段集合严格等于白名单。递归放行写起来复杂，本身就容易出错。
+3. **不采纳「让后端多返回一个标志」。** 低热量提示的判断条件没考虑热量四舍五入到整十，默认示例也会误报。这个错误出在设计文档里，是 Codex 实现时发现的。它建议后端多返回一个「是否触发热量下限」的标志，我没采纳：这要改接口；只把前端条件改成 `dailyCalories − (tdee − 500) > 5` 就能解决。
+4. **增重上限的边界。** 设计写的是「增重目标 BMI ≤ 25」，Codex 指出 25.0 已经属于超重。我把设计改成 `< 25`，并补了 24.95 和 24.925 两个边界测试。
+
+### AI 也会出错，所以要有兜底
+
+- Codex 和 Claude Code 在本地都报告类型检查通过，但 CI 失败了：本地有开发服务器生成的类型文件，而 CI 是干净检出。修复后，验收改为先删除生成文件再检查。
+- Codex 最初写的健康检查在数据库故障时仍返回 200，会把故障藏起来，验收时改成了 503。
+
+这些问题都靠 CI、对抗测试和逐条验收发现，而不是靠 AI 的自我报告。
+
+### 提交记录的说明
+
+从 P4 起，commit 才同时带 Claude 和 Codex 的共同作者行；P0 到 P3 的 commit 里没有 Codex 那一行。为了不改写已推送的历史，真实分工以 上面的「AI 协作分工」表为准。
