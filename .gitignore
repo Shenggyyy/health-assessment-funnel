@@ -51,3 +51,6 @@ docs/competitor/
 
 # 个人学习笔记（面试准备）：只留在本地
 docs/notes/
+
+# prisma generate 生成的客户端
+/src/generated/prisma/

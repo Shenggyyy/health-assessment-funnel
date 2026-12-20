@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SessionStatus {
+  in_progress
+  completed
+
+  @@map("session_status")
+}
+
+enum SubscriptionStatus {
+  active
+  canceled
+  expired
+
+  @@map("subscription_status")
+}
+
+enum PaymentStatus {
+  succeeded
+  failed
+
+  @@map("payment_status")
+}
+
+model User {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sessions     QuizSession[]
+  subscription Subscription?
+  payments     Payment[]
+
+  @@map("users")
+}
+
+model QuizSession {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String        @map("user_id") @db.Uuid
+  status       SessionStatus @default(in_progress)
+  currentStep  Int           @default(0) @map("current_step")
+  maxClientSeq Int           @default(0) @map("max_client_seq")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt  DateTime?     @map("completed_at") @db.Timestamptz(6)
+
+  user       User         @relation(fields: [userId], references: [id])
+  answers    QuizAnswer[]
+  assessment Assessment?
+  payments   Payment[]
+
+  @@index([userId])
+  @@map("quiz_sessions")
+}
+
+model QuizAnswer {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  questionKey String   @map("question_key") @db.VarChar(64)
+  value       Json     @db.JsonB
+  clientSeq   Int      @map("client_seq")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  session QuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, questionKey])
+  @@map("quiz_answers")
+}
+
+model Assessment {
+  id               String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId        String @unique @map("session_id") @db.Uuid
+  algorithmVersion String @map("algorithm_version") @db.VarChar(16)
+
+  // 迁移中的 CHECK 限定 sex、activity_level 和 goal 的取值。
+  sex            String  @db.VarChar(16)
+  age            Int     @db.SmallInt
+  heightCm       Decimal @map("height_cm") @db.Decimal(4, 1)
+  weightKg       Decimal @map("weight_kg") @db.Decimal(4, 1)
+  targetWeightKg Decimal @map("target_weight_kg") @db.Decimal(4, 1)
+  activityLevel  String  @map("activity_level") @db.VarChar(16)
+  goal           String  @db.VarChar(16)
+
+  bmi           Decimal  @db.Decimal(4, 1)
+  bmiCategory   String   @map("bmi_category") @db.VarChar(16)
+  bmr           Int
+  tdee          Int
+  dailyCalories Int      @map("daily_calories")
+  weeklyRateKg  Decimal  @map("weekly_rate_kg") @db.Decimal(3, 2)
+  weeksToGoal   Int      @map("weeks_to_goal")
+  targetDate    DateTime @map("target_date") @db.Date
+  projection    Json     @db.JsonB
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session QuizSession @relation(fields: [sessionId], references: [id])
+
+  @@map("assessments")
+}
+
+model Subscription {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  status             SubscriptionStatus
+  plan               String             @db.VarChar(32)
+  currentPeriodStart DateTime           @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd   DateTime           @map("current_period_end") @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id])
+  payments Payment[]
+
+  @@map("subscriptions")
+}
+
+model Payment {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  sessionId      String?       @map("session_id") @db.Uuid
+  subscriptionId String?       @map("subscription_id") @db.Uuid
+  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(64)
+  provider       String        @default("mock") @db.VarChar(16)
+  amountCents    Int           @map("amount_cents")
+  currency       String        @db.Char(3)
+  status         PaymentStatus
+  rawPayload     Json          @map("raw_payload") @db.JsonB
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         User          @relation(fields: [userId], references: [id])
+  session      QuizSession?  @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@map("payments")
+}

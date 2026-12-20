@@ -1,0 +1,11 @@
+node_modules/
+.next/
+src/generated/
+next-env.d.ts
+package-lock.json
+coverage/
+# Keep existing project instructions and manually maintained documentation untouched.
+AGENTS.md
+CLAUDE.md
+README.md
+docs/
